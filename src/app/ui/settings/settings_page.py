@@ -1,0 +1,360 @@
+import os, shutil
+from typing import Optional
+from dataclasses import asdict, is_dataclass
+
+from PySide6 import QtWidgets, QtGui
+from PySide6.QtCore import Signal, QSettings
+from PySide6.QtGui import QFont, QFontDatabase
+
+from app.shortcuts import get_default_shortcuts
+from .settings_ui import SettingsPageUI
+from modules.utils.device import is_gpu_available
+from modules.utils.paths import get_user_data_dir, get_default_project_autosave_dir
+
+
+class SettingsPage(QtWidgets.QWidget):
+    theme_changed = Signal(str)
+    font_imported = Signal(str)
+
+    def __init__(self, parent=None):
+        super(SettingsPage, self).__init__(parent)
+
+        self.ui = SettingsPageUI(self)
+        self._setup_connections()
+        self._loading_settings = False
+        self._current_language: Optional[str] = None
+
+        # Use the Settings UI directly; inner content is scrollable on the
+        # right side (see settings_ui.py). This keeps the left navbar fixed.
+        layout = QtWidgets.QVBoxLayout()
+        layout.addWidget(self.ui)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.setLayout(layout)
+
+    def _setup_connections(self):
+        # Connect signals to slots
+        self.ui.theme_combo.currentTextChanged.connect(self.on_theme_changed)
+        self.ui.lang_combo.currentTextChanged.connect(self.on_language_changed)
+        self.ui.font_browser.sig_files_changed.connect(self.import_font)
+        self.ui.shortcuts_page.shortcut_changed.connect(self.on_shortcut_changed)
+
+    def on_theme_changed(self, theme: str):
+        self.theme_changed.emit(theme)
+
+    def get_language(self):
+        return self.ui.lang_combo.currentText()
+    
+    def get_theme(self):
+        return self.ui.theme_combo.currentText()
+
+    def get_tool_selection(self, tool_type):
+        tool_combos = {
+            'translator': self.ui.translator_combo,
+            'ocr': self.ui.ocr_combo,
+            'inpainter': self.ui.inpainter_combo,
+            'detector': self.ui.detector_combo
+        }
+        combo = tool_combos[tool_type]
+        return combo.currentData() or combo.currentText()
+
+    def is_gpu_enabled(self):
+        if not is_gpu_available():
+            return False
+        return self.ui.use_gpu_checkbox.isChecked()
+
+    def get_llm_settings(self):
+        return {
+            'extra_context': self.ui.extra_context.toPlainText(),
+            'image_input_enabled': self.ui.image_checkbox.isChecked(),
+            'api_url': self.ui.llms_page.api_url.text().strip(),
+            'model': self.ui.llms_page.model.text().strip(),
+        }
+
+    def get_export_settings(self):
+        owner = self.window()
+        title_bar = getattr(owner, "title_bar", None)
+        settings = QSettings("MangaI18n", "MangaI18n")
+        settings.beginGroup('export')
+        persisted_autosave_enabled = settings.value('project_autosave_enabled', False, type=bool)
+        settings.endGroup()
+        if title_bar is not None:
+            autosave_enabled = bool(title_bar.autosave_switch.isChecked())
+        else:
+            autosave_enabled = bool(persisted_autosave_enabled)
+        autosave_folder = self.ui.project_autosave_folder_input.text().strip()
+        if not autosave_folder:
+            autosave_folder = get_default_project_autosave_dir()
+        settings = {
+            'project_autosave_enabled': autosave_enabled,
+            'project_autosave_interval_min': int(self.ui.project_autosave_interval_spinbox.value()),
+            'project_autosave_folder': autosave_folder,
+        }
+        return settings
+
+    def get_hd_strategy_settings(self):
+        strategy = self.ui.inpaint_strategy_combo.currentText()
+        settings = {
+            'strategy': strategy
+        }
+
+        if strategy == self.ui.tr("Resize"):
+            settings['resize_limit'] = self.ui.resize_spinbox.value()
+        elif strategy == self.ui.tr("Crop"):
+            settings['crop_margin'] = self.ui.crop_margin_spinbox.value()
+            settings['crop_trigger_size'] = self.ui.crop_trigger_spinbox.value()
+
+        return settings
+    
+    def get_all_settings(self):
+        return {
+            'language': self.get_language(),
+            'theme': self.get_theme(),
+            'tools': {
+                'translator': self.get_tool_selection('translator'),
+                'ocr': self.get_tool_selection('ocr'),
+                'detector': self.get_tool_selection('detector'),
+                'inpainter': self.get_tool_selection('inpainter'),
+                'use_gpu': self.is_gpu_enabled(),
+                'hd_strategy': self.get_hd_strategy_settings()
+            },
+            'llm': self.get_llm_settings(),
+            'export': self.get_export_settings(),
+            'shortcuts': self.ui.shortcuts_page.get_shortcuts(),
+        }
+
+    def on_shortcut_changed(self, shortcut_id: str, sequence: str) -> None:
+        if self._loading_settings:
+            return
+
+        settings = QSettings("MangaI18n", "MangaI18n")
+        settings.beginGroup("shortcuts")
+        settings.setValue(shortcut_id, sequence)
+        settings.endGroup()
+
+        owner = self.window()
+        shortcut_ctrl = getattr(owner, "shortcut_ctrl", None)
+        if shortcut_ctrl is not None:
+            shortcut_ctrl.apply_shortcuts()
+
+    def import_font(self, file_paths: list[str]):
+
+        file_paths = [f for f in file_paths 
+                      if f.lower().endswith((".ttf", ".ttc", ".otf", ".woff", ".woff2"))]
+        
+        # Determine user font directory
+        user_font_dir = os.path.join(get_user_data_dir(), "fonts")
+
+        if not os.path.exists(user_font_dir):
+            os.makedirs(user_font_dir, exist_ok=True)
+
+        if file_paths:
+            loaded_families = []
+            for src in file_paths:
+                dst = os.path.join(user_font_dir, os.path.basename(src))
+                if os.path.normcase(src) != os.path.normcase(dst):
+                    shutil.copy(src, dst)
+                font_family = self.add_font_family(dst)
+                if font_family:
+                    loaded_families.append(font_family)
+
+            if loaded_families:
+                self.font_imported.emit(loaded_families[0])
+
+    def select_color(self, outline = False):
+        default_color = QtGui.QColor('#000000') if not outline else QtGui.QColor('#FFFFFF')
+        color_dialog = QtWidgets.QColorDialog()
+        color_dialog.setCurrentColor(default_color)
+        
+        if color_dialog.exec() == QtWidgets.QDialog.Accepted:
+            color = color_dialog.selectedColor()
+            if color.isValid():
+                button = self.ui.color_button if not outline else self.ui.outline_color_button
+                button.setStyleSheet(
+                    f"background-color: {color.name()}; border: none; border-radius: 5px;"
+                )
+                button.setProperty('selected_color', color.name())
+
+    # With the mappings, settings are saved with English values and loaded in the selected language
+    def save_settings(self):
+        settings = QSettings("MangaI18n", "MangaI18n")
+        all_settings = self.get_all_settings()
+
+        def process_group(group_key, group_value, settings_obj: QSettings):
+            """Helper function to process a group and its nested values."""
+            if is_dataclass(group_value):
+                group_value = asdict(group_value)
+            if isinstance(group_value, dict):
+                settings_obj.beginGroup(group_key)
+                for sub_key, sub_value in group_value.items():
+                    process_group(sub_key, sub_value, settings_obj)
+                settings_obj.endGroup()
+            else:
+                # Convert value to English using mappings if available
+                # Free-form local model names and prompts are never translated UI labels.
+                mapped_value = (group_value if settings_obj.group() == "llm"
+                                else self.ui.value_mappings.get(group_value, group_value))
+                settings_obj.setValue(group_key, mapped_value)
+
+        for key, value in all_settings.items():
+            process_group(key, value, settings)
+
+    def load_settings(self):
+        self._loading_settings = True
+        settings = QSettings("MangaI18n", "MangaI18n")
+
+        # Load language
+        language = settings.value('language', 'English')
+        translated_language = self.ui.reverse_mappings.get(language, language)
+        self.ui.lang_combo.setCurrentText(translated_language)
+
+        # Load theme
+        theme = settings.value('theme', 'Dark')
+        translated_theme = self.ui.reverse_mappings.get(theme, theme)
+        self.ui.theme_combo.setCurrentText(translated_theme)
+        self.theme_changed.emit(translated_theme)
+
+        # Load tools settings
+        settings.beginGroup('tools')
+
+        for name, combo, default in (
+            ("translator", self.ui.translator_combo, "Custom"),
+            ("ocr", self.ui.ocr_combo, "Default"),
+        ):
+            index = combo.findData(settings.value(name, default))
+            combo.setCurrentIndex(index if index >= 0 else combo.findData(default))
+
+        inpainter = settings.value('inpainter', 'AOT')
+        translated_inpainter = self.ui.reverse_mappings.get(inpainter, inpainter)
+        if self.ui.inpainter_combo.findText(translated_inpainter) != -1:
+            self.ui.inpainter_combo.setCurrentText(translated_inpainter)
+        else:
+            self.ui.inpainter_combo.setCurrentIndex(-1)
+
+        detector = settings.value('detector', 'RT-DETR-v2')
+        translated_detector = self.ui.reverse_mappings.get(detector, detector)
+        if self.ui.detector_combo.findText(translated_detector) != -1:
+            self.ui.detector_combo.setCurrentText(translated_detector)
+        else:
+            self.ui.detector_combo.setCurrentIndex(-1)
+
+        if is_gpu_available():
+            self.ui.use_gpu_checkbox.setChecked(settings.value('use_gpu', False, type=bool))
+        else:
+            self.ui.use_gpu_checkbox.setChecked(False)
+
+        # Load HD strategy settings
+        settings.beginGroup('hd_strategy')
+        strategy = settings.value('strategy', 'Resize')
+        translated_strategy = self.ui.reverse_mappings.get(strategy, strategy)
+        if self.ui.inpaint_strategy_combo.findText(translated_strategy) != -1:
+            self.ui.inpaint_strategy_combo.setCurrentText(translated_strategy)
+        else:
+            self.ui.inpaint_strategy_combo.setCurrentIndex(0)
+
+        if strategy == 'Resize':
+            self.ui.resize_spinbox.setValue(settings.value('resize_limit', 960, type=int))
+        elif strategy == 'Crop':
+            self.ui.crop_margin_spinbox.setValue(settings.value('crop_margin', 512, type=int))
+            self.ui.crop_trigger_spinbox.setValue(settings.value('crop_trigger_size', 512, type=int))
+        settings.endGroup()  # hd_strategy
+        settings.endGroup()  # tools
+
+        # Load LLM settings
+        settings.beginGroup('llm')
+        self.ui.extra_context.setPlainText(settings.value('extra_context', ''))
+        self.ui.image_checkbox.setChecked(settings.value('image_input_enabled', False, type=bool))
+        self.ui.llms_page.api_url.setText(settings.value("api_url", "http://127.0.0.1:1234/v1"))
+        self.ui.llms_page.model.setText(settings.value("model", ""))
+        settings.endGroup()
+
+        # Keep recovery settings in the shared group, retiring only automatic exports.
+        settings.beginGroup('export')
+        for key in ('auto_save', 'archive_save_as', 'export_raw_text',
+                    'export_translated_text', 'export_inpainted_image'):
+            settings.remove(key)
+        autosave_enabled = settings.value('project_autosave_enabled', False, type=bool)
+        owner = self.parent()
+        title_bar = getattr(owner, "title_bar", None)
+        if title_bar is not None:
+            title_bar.set_autosave_checked(bool(autosave_enabled))
+        self.ui.project_autosave_interval_spinbox.setValue(
+            settings.value('project_autosave_interval_min', 3, type=int)
+        )
+        self.ui.project_autosave_folder_input.setText(
+            settings.value('project_autosave_folder', get_default_project_autosave_dir(), type=str)
+        )
+
+        settings.endGroup()  # export
+
+        settings.beginGroup('shortcuts')
+        default_shortcuts = get_default_shortcuts()
+        shortcut_values = {}
+        for shortcut_id, default_value in default_shortcuts.items():
+            shortcut_values[shortcut_id] = settings.value(shortcut_id, default_value, type=str)
+        settings.endGroup()
+        self.ui.shortcuts_page.load_shortcuts(shortcut_values)
+        owner = self.window()
+        shortcut_ctrl = getattr(owner, "shortcut_ctrl", None)
+        if shortcut_ctrl is not None:
+            shortcut_ctrl.apply_shortcuts()
+
+        # Initialize current language tracker after loading
+        self._current_language = self.ui.lang_combo.currentText()
+
+        self._loading_settings = False
+
+    def on_language_changed(self, new_language):
+        if not self._loading_settings:  
+            # Pass the previous language so we can revert if needed
+            self.show_restart_dialog(new_language)
+
+    def _ask_yes_no(self, title: str, text: str, default_yes: bool = False) -> bool:
+        msg_box = QtWidgets.QMessageBox(self)
+        msg_box.setIcon(QtWidgets.QMessageBox.Icon.Question)
+        msg_box.setWindowTitle(title)
+        msg_box.setText(text)
+        yes_btn = msg_box.addButton(self.tr("Yes"), QtWidgets.QMessageBox.ButtonRole.AcceptRole)
+        no_btn = msg_box.addButton(self.tr("No"), QtWidgets.QMessageBox.ButtonRole.RejectRole)
+        msg_box.setDefaultButton(yes_btn if default_yes else no_btn)
+        msg_box.exec()
+        return msg_box.clickedButton() == yes_btn
+
+    def show_restart_dialog(self, new_language):
+        from modules.utils.common_utils import restart_application
+        
+        response = self._ask_yes_no(
+            self.tr("Restart Required"),
+            self.tr("The application needs to restart for the language changes to take effect.\nRestart now?"),
+            default_yes=True
+        )
+        
+        if response:
+            # Save settings before restarting
+            self.save_settings()
+            self._current_language = new_language  # Update tracking
+            restart_application()
+        else:
+            # User declined - revert to previous language
+            self._loading_settings = True  # Prevent triggering the handler again
+            self.ui.lang_combo.setCurrentText(self._current_language)
+            self._loading_settings = False
+
+
+
+    def get_min_font_size(self):
+        return int(self.ui.min_font_spinbox.value())
+    
+    def get_max_font_size(self):
+        return int(self.ui.max_font_spinbox.value())
+
+    def add_font_family(self, font_input: str) -> QFont:
+        # Check if font_input is a file path
+        if os.path.splitext(font_input)[1].lower() in [".ttf", ".ttc", ".otf", ".woff", ".woff2"]:
+            font_id = QFontDatabase.addApplicationFont(font_input)
+            if font_id != -1:
+                font_families = QFontDatabase.applicationFontFamilies(font_id)
+                if font_families:
+                    return font_families[0]
+        
+        # If not a file path or loading failed, treat as font family name
+        return font_input

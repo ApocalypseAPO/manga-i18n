@@ -1,0 +1,19 @@
+Manga I18n
+
+Based on Comic Translate by ogkalu2 and contributors, licensed under
+the Apache License, Version 2.0.
+https://github.com/ogkalu2/comic-translate/tree/bafc1af
+
+Manga I18n modifies the desktop interface, local model workflow, project
+format, file associations and branding, and adds DSH integration and review.
+
+Upstream acknowledgements
+https://github.com/Sanster/lama-cleaner
+https://huggingface.co/dreMaz
+https://github.com/yunwoong7/korean_ocr_using_pororo
+https://github.com/kha-white/manga-ocr
+https://github.com/JaidedAI/EasyOCR
+https://github.com/PaddlePaddle/PaddleOCR
+https://github.com/RapidAI/RapidOCR
+https://github.com/phenom-films/dayu_widgets
+https://github.com/Picsart-AI-Research/MI-GAN

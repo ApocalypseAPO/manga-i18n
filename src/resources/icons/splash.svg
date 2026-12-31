@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="264" viewBox="0 0 480 264">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#141022"/>
+      <stop offset="1" stop-color="#30204e"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="1" x2=".6" y2="0">
+      <stop stop-color="#4916bb"/>
+      <stop offset=".6" stop-color="#914dff"/>
+      <stop offset="1" stop-color="#d9bfff"/>
+    </linearGradient>
+    <path id="spark" d="M0 -32Q2 -3 22 0Q2 3 0 32Q-2 3 -22 0Q-2 -3 0 -32Z"/>
+  </defs>
+  <rect width="480" height="264" fill="url(#paper)"/>
+  <path fill="url(#ink)" d="M391 -2H460L297 266H234Z M470 -2H481V147L362 211Z M329 266L355 223 481 157V266Z"/>
+  <path fill="#281543" d="M254 266 385 57 297 208 339 153 270 266Z M318 266 454 59 399 151 472 53 389 187Z M370 266 481 191V208Z"/>
+  <path fill="#eedfff" d="M280 196 374 9 365 37Z M304 185 403 12 351 114Z M311 151 399 -2H407Z M371 129 442 -2H455Z M359 251 481 164V174Z"/>
+  <path fill="#ad73ff" d="M234 234 355 3 309 105Z M281 112 343 -2H351Z M211 266 270 172 218 266Z M382 239 481 180V185Z"/>
+  <g fill="#fffaff" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <use xlink:href="#spark" transform="translate(383 112) rotate(12) scale(1.45)"/>
+    <use xlink:href="#spark" transform="translate(348 138) rotate(12) scale(.48)"/>
+    <use xlink:href="#spark" transform="translate(434 219) rotate(12) scale(.62)"/>
+  </g>
+</svg>

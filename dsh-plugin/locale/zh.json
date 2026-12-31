@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Manga I18n 漫画翻译",
+    "description": "让 DSH 在用户选择的漫画工作目录内规划 Manga I18n 工程，通过本机 Manga I18n 应用创建 .mi18n、整篇预处理与初译、逐页逐块精修，或导出 CBZ、ZIP、PDF。请先启动 Manga I18n 桌面应用；在对话中直接描述漫画翻译需求或输入 /manga-i18n 即可使用。"
+  }
+}

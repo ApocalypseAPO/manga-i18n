@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Manga I18n",
+    "description": "Let DSH plan Manga I18n projects in a chosen manga folder, create .mi18n files through the local Manga I18n app, preprocess and translate, refine pages or blocks, and export CBZ, ZIP or PDF. Start the Manga I18n desktop app first; then use the manga-i18n skill by describing a manga translation task or typing /manga-i18n."
+  }
+}

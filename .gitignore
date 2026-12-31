@@ -1,0 +1,41 @@
+# Local checkouts, models and personal material
+/comic-translate/
+/data/
+/dsh/
+/tools/*
+!/tools/build_exe.py
+/src/models/
+/src/app/icons/
+/.idea/
+/.vscode/
+/build/
+/dist/
+*.mi18n
+.DS_Store
+
+# Python environments and generated files
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.env
+.venv/
+env/
+venv/
+.python-version
+/src/**/settings.json
+/src/demo_*.py
+/src/benchmarks/
+/src/scripts/
+
+# Optional training and conversion sources
+/src/modules/inpainting/lama_arch/
+/src/modules/inpainting/aot_arch.py
+/src/modules/inpainting/export_onnx.py
+/src/modules/ocr/manga_ocr/mobile/torch_engine.py
+/src/modules/ocr/pororo/export_onnx.py
+/src/modules/ocr/ppocr/torch/
+
+# Ship the complete local DSH plugin, including its Skill and references.
+!/dsh-plugin/
+!/dsh-plugin/**
